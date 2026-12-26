@@ -2,6 +2,8 @@
 *.env
 
 # Files the bots create
+lab_prices.json
+dashboard.html
 pairs_state.json
 STOPPED.txt
 PAIRS_STOPPED.txt

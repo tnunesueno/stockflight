@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheme lab</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--up:#006c10;--down:#b3261e;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--up:#53c556;--down:#f28b82;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:28px 20px 48px}
+h1{font-size:24px;margin:0 0 2px}h2{font-size:16px;margin:0}
+p{margin:0}.sub{color:var(--ink2)}
+#demo{margin-top:12px;padding:8px 12px;border:1px solid var(--axis);border-radius:8px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0 10px}
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--axis);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover{background:var(--grid)}button:focus-visible,svg:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.range[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.key{display:flex;align-items:center;gap:8px;color:var(--ink2)}
+.key[aria-pressed=true]{color:var(--ink)}
+.key i,.tip i{width:16px;height:3px;border-radius:2px;background:var(--axis);flex:none}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:12px;padding:16px;margin-top:14px;position:relative}
+svg{display:block;width:100%;margin-top:8px;touch-action:pan-y}
+svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;font-size:13px;white-space:nowrap;z-index:2}
+.tip div{display:flex;align-items:center;gap:8px}.tip b{font-variant-numeric:tabular-nums}.tip span{color:var(--ink2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{padding:9px 10px;text-align:right;border-top:1px solid var(--grid);font-variant-numeric:tabular-nums;white-space:nowrap}
+thead th{border:0;color:var(--ink2);font-weight:500;font-size:13px}
+th:first-child,td:first-child{text-align:left}tbody th{font-weight:600;white-space:normal;min-width:230px}
+tbody th small{display:block;font-weight:400;color:var(--ink2)}
+.up{color:var(--up)}.down{color:var(--down)}.err{text-align:left;color:var(--down);white-space:normal}
+.notes{margin-top:18px;color:var(--ink2);font-size:14px;max-width:75ch}
+</style>
+</head>
+<body><main>
+<h1>Scheme lab</h1><p class="sub" id="span"></p>
+<p id="demo" hidden>Made-up prices. Run "python lab.py" for real ones.</p>
+<div class="row" id="ranges" role="group" aria-label="Time range"></div>
+<div class="row" id="keys" role="group" aria-label="Schemes on the charts" style="margin-top:0"></div>
+<p class="sub" id="limit" role="status"></p>
+<section class="card"><h2>What $10,000 became</h2><svg id="money" height="380" tabindex="0" role="img" aria-label="Line chart of account value for each scheme. Use left and right arrow keys to read values."></svg><div class="tip" hidden></div></section>
+<section class="card"><h2>How far below its peak</h2><svg id="drop" height="220" tabindex="0" role="img" aria-label="Line chart of percent below the previous high for each scheme. Use left and right arrow keys to read values."></svg><div class="tip" hidden></div></section>
+<section class="card"><h2>Scoreboard</h2><div class="scroll"><table><thead><tr><th>Scheme</th><th>Ended at</th><th>vs SPY</th><th>Per year</th><th>1st half / yr</th><th>2nd half / yr</th><th>Worst drop</th><th>Changes</th></tr></thead><tbody id="board"></tbody></table></div></section>
+<div class="notes"><p>If a scheme only shines in one half, it may have been lucky. The more schemes you try, the more likely one looks great by chance, so try a winner on paper before trusting it. Past results don't predict future ones.</p></div>
+</main>
+<script>
+const D=/*DATA*/null, $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const good=D.schemes.filter(s=>s.values), slots={SPY:1};
+good.slice(1,5).forEach((s,i)=>slots[s.name]=i+2);
+const money=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+const pct=(v,d=1)=>(v*100).toFixed(d).replace(/^-(0(\.0+)?)$/,'$1')+'%', signed=v=>(v>0?'+':'')+pct(v);
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+const el=(t,p,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;p.append(e);return e};
+const sv=(t,p,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e};
+let years=0;
+function start(){if(!years)return 0;const d=new Date(D.dates.at(-1)+'T12:00');d.setFullYear(d.getFullYear()-years);
+ return Math.max(0,D.dates.findIndex(x=>x>=d.toISOString().slice(0,10)))}
+const rate=(v,a,b)=>{const y=(new Date(D.dates[b])-new Date(D.dates[a]))/31557600000;return v[b]>0?(v[b]/v[a])**(1/y)-1:-1};
+function drops(v){let p=-1/0;return v.map(x=>{p=Math.max(p,x);return x/p-1})}
+const shown=()=>good.filter(s=>slots[s.name]);
+function ticks(lo,hi,n){const raw=(hi-lo)/n,m=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].find(k=>k*m>=raw)*m,o=[];
+ for(let t=Math.ceil(lo/st)*st;t<=hi+st/1e6;t+=st)o.push(t);return o}
+function chart(id,dates,list,fmt,isDrop){
+ const g=$(id),tip=g.parentNode.querySelector('.tip');g.replaceChildren();tip.hidden=true;
+ const W=g.clientWidth,H=+g.getAttribute('height'),L=isDrop?48:64,R=12,T=10,B=26,n=dates.length;
+ let lo=Math.min(...list.map(s=>s.v.reduce((a,b)=>Math.min(a,b)))),hi=isDrop?0:Math.max(...list.map(s=>s.v.reduce((a,b)=>Math.max(a,b))));
+ const pad=(hi-lo||1)*.05;lo-=pad;if(!isDrop)hi+=pad;
+ const x=i=>L+(W-L-R)*i/(n-1),y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+ g.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ for(const t of ticks(lo,hi,5)){sv('line',g,{x1:L,x2:W-R,y1:y(t),y2:y(t),stroke:'var(--grid)'});sv('text',g,{x:L-8,y:y(t)+4,'text-anchor':'end'}).textContent=fmt(t,0)}
+ let last=-99;const byMonth=n<300;
+ dates.forEach((d,i)=>{const k=byMonth?7:4;if(i&&d.slice(0,k)!==dates[i-1].slice(0,k)&&x(i)-last>58&&x(i)<W-R-18){last=x(i);
+  sv('text',g,{x:x(i),y:H-6,'text-anchor':'middle'}).textContent=byMonth?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short'}):d.slice(0,4)}});
+ for(const s of [...list].reverse())sv('path',g,{d:'M'+s.v.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join('L'),fill:'none',stroke:`var(--s${s.slot})`,'stroke-width':s.name==='SPY'?3:2,'stroke-linejoin':'round'});
+ const cross=sv('line',g,{y1:T,y2:H-B,stroke:'var(--ink2)',visibility:'hidden'});let at=n-1;
+ const show=i=>{at=Math.max(0,Math.min(n-1,i));cross.setAttribute('x1',x(at));cross.setAttribute('x2',x(at));cross.setAttribute('visibility','visible');
+  tip.replaceChildren();el('span',tip,nice(dates[at]));
+  [...list].sort((a,b)=>b.v[at]-a.v[at]).forEach(s=>{const r=el('div',tip);el('i',r).style.background=`var(--s${s.slot})`;el('b',r,fmt(s.v[at],1));el('span',r,s.name)});
+  tip.hidden=false;const w=tip.offsetWidth,bx=g.getBoundingClientRect(),pb=g.parentNode.getBoundingClientRect(),px=bx.left-pb.left+x(at);tip.style.left=Math.max(4,px+w+24>g.parentNode.clientWidth?px-w-12:px+12)+'px';tip.style.top=bx.top-pb.top+T+'px'};
+ const hide=()=>{tip.hidden=true;cross.setAttribute('visibility','hidden')};
+ g.onpointermove=g.onpointerdown=e=>show(Math.round((e.clientX-g.getBoundingClientRect().left-L)/(W-L-R)*(n-1)));
+ g.onpointerleave=g.onblur=hide;
+ g.onkeydown=e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();show(at+k*Math.max(1,Math.round(n/100)))}};
+}
+function draw(){
+ const a=start(),b=D.dates.length-1,mid=(a+b)>>1,dates=D.dates.slice(a);
+ $('span').textContent=`${nice(D.dates[a])} to ${nice(D.dates[b])}, every scheme starting with $10,000`;
+ const list=shown().map(s=>({name:s.name,slot:slots[s.name],v:s.values.slice(a).map(v=>v/s.values[a]*1e4)}));
+ chart('money',dates,list,money,false);
+ chart('drop',dates,list.map(s=>({...s,v:drops(s.v)})),pct,true);
+ const spy=good[0].values[b]/good[0].values[a]*1e4,body=$('board');body.replaceChildren();
+ [...D.schemes].sort((p,q)=>q.values&&p.values?q.values[b]/q.values[a]-p.values[b]/p.values[a]:(q.values?1:0)-(p.values?1:0)).forEach(s=>{
+  const r=el('tr',body),h=el('th',r,s.name);h.scope='row';el('small',h,s.about);
+  if(!s.values){const c=el('td',r,s.error,'err');c.colSpan=7;return}
+  const v=s.values,end=v[b]/v[a]*1e4,diff=end-spy;
+  el('td',r,money(end));el('td',r,s.name==='SPY'?'–':(diff>0?'+':'')+money(diff),s.name==='SPY'?'':diff>=0?'up':'down');
+  el('td',r,signed(rate(v,a,b)));el('td',r,signed(rate(v,a,mid)));el('td',r,signed(rate(v,mid,b)));
+  el('td',r,pct(-Math.min(...drops(v.slice(a)))));el('td',r,s.changes?s.changes.filter(i=>i>=a).length:'–')});
+ $('ranges').childNodes.forEach(x=>x.setAttribute('aria-pressed',+x.dataset.y===years));
+ $('keys').childNodes.forEach(x=>{const n=slots[x.dataset.n];x.setAttribute('aria-pressed',!!n);x.firstChild.style.background=n?`var(--s${n})`:''});
+}
+for(const [y,t] of [[0,'All'],[5,'5 years'],[3,'3 years'],[1,'1 year']]){const e=el('button',$('ranges'),t,'range');e.dataset.y=y;e.onclick=()=>{years=y;draw()}}
+for(const s of good){const e=el('button',$('keys'),null,'key');e.dataset.n=s.name;el('i',e);el('span',e,s.name);
+ e.onclick=()=>{$('limit').textContent='';if(s.name==='SPY'){$('limit').textContent='SPY always stays on, for comparison.';return}
+  if(slots[s.name])delete slots[s.name];else{const used=Object.values(slots),f=[2,3,4,5,6,7,8].find(k=>!used.includes(k));
+   if(!f){$('limit').textContent='The charts fit 8 lines. Turn one off first.';return}slots[s.name]=f}draw()}}
+$('demo').hidden=!D.demo;draw();let w=innerWidth;addEventListener('resize',()=>{if(w!==innerWidth){w=innerWidth;draw()}});
+</script></body></html>
