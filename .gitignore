@@ -1,0 +1,10 @@
+# API keys
+*.env
+
+# Files the bots create
+pairs_state.json
+STOPPED.txt
+PAIRS_STOPPED.txt
+
+# Python clutter
+__pycache__/

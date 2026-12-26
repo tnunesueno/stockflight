@@ -17,8 +17,8 @@ Commands (Python 3.9+, nothing to install):
   python pairs_bot.py backtest        real past prices (needs Alpaca paper keys)
   python pairs_bot.py run             check once and place paper trades if needed
 
-Keys are read from the environment variables ALPACA_KEY and ALPACA_SECRET.
-Never paste them into this file. Give this bot its own paper account.
+Keys are read from pairs_bot.env, kept in the same folder as this file.
+Never paste them into this file, and never upload pairs_bot.env anywhere. Give this bot its own paper account.
 """
 import csv
 import json
@@ -49,6 +49,7 @@ BORROW_FEE = 0.005      # assumed yearly cost of shorting in tests (0.5%)
 BENCHMARK = "SPY"
 TRADE_URL = "https://paper-api.alpaca.markets"  # practice server
 DATA_URL = "https://data.alpaca.markets"
+KEY_FILE = Path(__file__).with_suffix(".env")
 HALT_FILE = Path(__file__).with_name("PAIRS_STOPPED.txt")
 STATE_FILE = Path(__file__).with_name("pairs_state.json")
 
@@ -233,10 +234,24 @@ class ApiError(Exception):
     pass
 
 
-def api(method, url, body=None):
-    key, secret = os.getenv("ALPACA_KEY"), os.getenv("ALPACA_SECRET")
+def load_keys():
+    """Read this bot's own key file, or environment variables if it's absent."""
+    keys = {}
+    if KEY_FILE.exists():
+        for line in KEY_FILE.read_text(encoding="utf-8-sig").splitlines():
+            name, found, value = line.partition("=")
+            if found and not line.lstrip().startswith("#"):
+                keys[name.strip()] = value.strip().strip("\"'")
+    else:
+        keys = os.environ
+    key, secret = keys.get("ALPACA_KEY"), keys.get("ALPACA_SECRET")
     if not key or not secret:
-        sys.exit("Set ALPACA_KEY and ALPACA_SECRET to your PAPER keys first.")
+        sys.exit(f"Put your PAPER keys in {KEY_FILE.name}, next to this bot.")
+    return key, secret
+
+
+def api(method, url, body=None):
+    key, secret = load_keys()
     request = urllib.request.Request(
         url, method=method,
         data=json.dumps(body).encode() if body is not None else None,

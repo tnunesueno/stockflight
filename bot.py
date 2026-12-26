@@ -11,8 +11,8 @@ Commands (Python 3.9+, nothing to install):
   python bot.py backtest   real past prices (needs free Alpaca paper keys)
   python bot.py run        check once and place a paper trade if needed
 
-Keys are read from the environment variables ALPACA_KEY and ALPACA_SECRET.
-Never paste them into this file.
+Keys are read from bot.env, kept in the same folder as this file.
+Never paste them into this file, and never upload bot.env anywhere.
 """
 import json
 import os
@@ -26,14 +26,15 @@ from pathlib import Path
 
 # ---- Settings you can change ----
 SYMBOL = "SPY"         # one broad fund; no single stocks, no borrowing
-START_MONEY = 1000.0   # set your paper account to this balance
-FLOOR = 800.0          # sell and stop at or below this
+START_MONEY = 10_000.0 # set your paper account to this balance
+FLOOR = 8_000.0        # sell and stop at or below this
 MAX_INVESTED = 0.80    # keep the rest in cash
 AVERAGE_DAYS = 200
 TRADE_COST = 0.0005    # assumed cost per trade in tests (0.05%)
 
 TRADE_URL = "https://paper-api.alpaca.markets"  # practice server
 DATA_URL = "https://data.alpaca.markets"
+KEY_FILE = Path(__file__).with_suffix(".env")
 HALT_FILE = Path(__file__).with_name("STOPPED.txt")
 
 
@@ -102,10 +103,24 @@ def demo_prices(seed=None, days=1500):
 
 
 # ---- Alpaca ----
-def api(method, url, body=None):
-    key, secret = os.getenv("ALPACA_KEY"), os.getenv("ALPACA_SECRET")
+def load_keys():
+    """Read this bot's own key file, or environment variables if it's absent."""
+    keys = {}
+    if KEY_FILE.exists():
+        for line in KEY_FILE.read_text(encoding="utf-8-sig").splitlines():
+            name, found, value = line.partition("=")
+            if found and not line.lstrip().startswith("#"):
+                keys[name.strip()] = value.strip().strip("\"'")
+    else:
+        keys = os.environ
+    key, secret = keys.get("ALPACA_KEY"), keys.get("ALPACA_SECRET")
     if not key or not secret:
-        sys.exit("Set ALPACA_KEY and ALPACA_SECRET to your PAPER keys first.")
+        sys.exit(f"Put your PAPER keys in {KEY_FILE.name}, next to this bot.")
+    return key, secret
+
+
+def api(method, url, body=None):
+    key, secret = load_keys()
     request = urllib.request.Request(
         url, method=method,
         data=json.dumps(body).encode() if body is not None else None,
